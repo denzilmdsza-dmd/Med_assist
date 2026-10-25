@@ -1,45 +1,41 @@
-# MedassistULTRA 🩺⚡
+# MedX
 
-> **MedassistULTRA** is an AI-powered healthcare assistant application designed to streamline patient intake, analyze medical queries, and assist healthcare providers and patients with intelligent health insights.
+A voice-first AI health assistant for emergencies, recovery after discharge and everyday elderly care, in Kannada, Hindi and English.
 
----
+Built by Team Orbit, St Joseph Engineering College, Mangaluru, for the Agentic AI For Billions track.
 
-## 📌 Features
+## Features
 
-- **🤖 AI Health Consultation:** Natural language interface for preliminary health queries and symptom assessment.
-- **📄 Medical Document Processing:** Extract and summarize insights from prescriptions, medical charts, and lab reports.
-- **📅 Appointment & Patient Tracking:** Easily organize patient profiles, appointments, and medical histories.
-- **🔐 Secure Data Handling:** Built with HIPAA/GDPR best practices for user privacy and security.
-- **🌐 Responsive UI:** Designed for seamless interaction across desktop, tablet, and mobile devices.
+- **Emergency help:** understands a voice note, finds the nearest hospital that has the right treatment in stock (for example antivenom), alerts the family with a map link and guides first aid on the way.
+- **After discharge:** reads a discharge paper or prescription photo, builds a morning, afternoon and night medicine timetable, and shows cheaper Jan Aushadhi generics.
+- **Daily companion:** a daily check-in chat, typed or spoken. Danger signs send an SOS to the family.
+- **Reminders and doctor summary:** medicine reminders on the patient's phone and a one-page summary to show the doctor.
+- **Elderly care:** checks a photo of the medicine strip before each dose, and flags missed doses and the same medicine prescribed twice.
+- **Disaster mode:** sorts flood and landslide reports by danger, groups them into rescue zones and suggests which teams to send. An officer confirms every dispatch.
 
----
+MedX never diagnoses and never changes a prescription. Medical decisions always go to a doctor or pharmacist.
 
-## 🛠️ Tech Stack
+## Tech stack
 
-| Domain | Technology / Tools |
+| Part | What we used |
 |---|---|
-| **Frontend** | React / Next.js, Tailwind CSS, TypeScript |
-| **Backend** | Node.js / Express or Python (FastAPI / Django) |
-| **Database** | PostgreSQL / MongoDB / Firebase |
-| **AI / ML** | OpenAI API / Google Gemini API / Hugging Face Transformers |
-| **Authentication** | OAuth 2.0 / NextAuth / Supabase Auth |
+| App | Python, Streamlit (multi-page app) |
+| API | FastAPI, Uvicorn |
+| AI | Groq API, with NVIDIA NIM as backup (reading prescriptions and strip photos, chat) |
+| Voice | SpeechRecognition (speech to text), gTTS (text to speech) |
+| Maps | OpenStreetMap (live nearby hospitals) |
+| Alerts | ntfy (alarms and reminders), SMS Gateway for Android, Twilio (optional calls) |
+| Data | JSON files and pandas |
 
----
+Hospital stock, pharmacies, medicine prices and sample patients are demo data.
 
-## 🚀 Getting Started
+## Run it
 
-Follow these steps to set up and run the project locally.
+```bash
+git clone https://github.com/joylandsouza2008-ops/MedassistULTRA.git
+cd MedassistULTRA/sanjeevani_v2/sanjeevani
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-### Prerequisites
-
-Make sure you have the following installed on your machine:
-- [Node.js](https://nodejs.org/) (v18.0 or higher)
-- [Git](https://git-scm.com/)
-- npm, yarn, or pnpm package manager
-
-### Installation & Setup
-
-1. **Clone the Repository**
-   ```bash
-   git clone [https://github.com/joylandsouza2008-ops/MedassistULTRA.git](https://github.com/joylandsouza2008-ops/MedassistULTRA.git)
-   cd MedassistULTRA
+It works without an API key in demo mode. To turn on the AI, copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and add your key. Never commit `secrets.toml`.
