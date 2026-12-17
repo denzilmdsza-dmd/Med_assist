@@ -1,226 +1,97 @@
-from datetime import date
-
-import urllib.parse
-
-import pandas as pd
+from datetime import date, datetime
+from pathlib import Path
+import json
+import os
+import tempfile
 import streamlit as st
-import streamlit.components.v1 as components
 
-from core import notify, reminders, report, ui, ai, data, meds, state, voice
-from core.i18n import slot, t
+DATA = Path(__file__).resolve().parents[1] / 'data'
+STORE = DATA / 'medassist_schedule.json'
+HISTORY = DATA / 'medassist_intakes.json'
 
-slot_label = slot
+def read(path, default):
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else default
 
-p = data.load("elderly_profile")
-first_name = p["name"].split(" (")[0]
-family = p["family_contact"]["name"]
-v = data.village(p["village"])
-med_list = p["medicines"]
+def save(payload):
+    DATA.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=DATA, delete=False) as f:
+        json.dump(payload, f, indent=2)
+        temp = f.name
+    os.replace(temp, HISTORY)
 
-profile = t("eld_profile", name=p["name"], age=p["age"], village=p["village"], family=family,
-            n=len(med_list), d=len({m["doctor"] for m in med_list}))
-ui.header(t("eld_title"), profile, "eld")
-
-# ---------- HELP button ----------
-if st.button(t("help_btn"), type="primary", width="stretch"):
-    st.session_state.em_text = "Elderly person pressed HELP: chest pain"
-    st.session_state.em_place = st.session_state.gps["name"] if "gps" in st.session_state else p["village"]
-    st.session_state.em_go = True
-    st.switch_page("pages/1_Emergency.py")
-st.caption(t("help_caption"))
-
-tab_today, tab_photo, tab_missed, tab_dup, tab_stock, tab_plan = st.tabs(
-    [t("tab_today"), t("tab_photo"), t("tab_missed"), t("tab_dup"), t("tab_stock"), t("tab_plan")])
-
-# ---------- 1. Daily voice check-in ----------
-with tab_today:
-    st.write(t("today_intro"))
-    for slot_name, items in meds.schedule(med_list).items():
-        st.markdown(f"**{slot(slot_name)}**")
-        for m in items:
-            key = f"{m['brand']}|{slot_name}"
-            done = st.session_state.taken_today.get(key)
-            c1, c2, c3, c4 = st.columns([3, 1, 1, 1])
-            c1.write(f"{'✅' if done else '⏳'} {m['brand']} ({m['salt']} {m['strength']})")
-            with c2:
-                voice.listen_button(t("call_script", name=first_name, med=m["brand"]), key)
-            if not done:
-                if c3.button(t("yes_taken"), key="y" + key):
-                    st.session_state.taken_today[key] = True
+st.title('Medication Schedule')
+st.caption('Prototype — use dummy medicines only. Confirm only after taking the scheduled dose.')
+try:
+    schedule = read(STORE, {})
+    history = read(HISTORY, {})
+    sid = schedule.get('schedule_id')
+    medicines = schedule.get('medicines', [])
+    if not isinstance(history, dict) or not isinstance(medicines, list): raise ValueError()
+except (OSError, ValueError, TypeError):
+    st.error('Could not read saved medication data. No confirmations can be recorded.'); st.stop()
+if not sid or not medicines:
+    st.info('No active medication schedule. Verify and activate medicines in Doctor Summary first.')
+    st.page_link('pages/2_After_Discharge.py', label='Open Doctor Summary'); st.stop()
+now = datetime.now(); today = now.date()
+st.write(today.strftime('%A, %d %B %Y'))
+events = []; stocks = {}; invalid = []
+for i, m in enumerate(medicines):
+    try:
+        name = m['medicine']; dose = int(m['dose_tablets']); stock = int(m['quantity'])
+        start = date.fromisoformat(m['start_date']); end = date.fromisoformat(m['end_date'])
+        times = sorted(set(datetime.strptime(t, '%H:%M').strftime('%H:%M') for t in m['times']))
+        expiry = date.fromisoformat(m['expiry_date']) if m.get('expiry_date') else None
+        if dose < 1 or stock < 0 or not times or end < start: raise ValueError()
+        prefix = f'{sid}:{i}:'
+        used = sum(int(v['dose']) for k,v in history.items() if k.startswith(prefix))
+        stocks[i] = max(0, stock-used)
+        if start <= today <= end:
+            for t in times:
+                key = prefix+today.isoformat()+':'+t
+                events.append((t,i,key,m,dose,expiry))
+    except (ValueError, KeyError, TypeError, AttributeError): invalid.append(str(m.get('medicine','Unknown medicine')))
+if invalid: st.error('Invalid schedule entries excluded: '+', '.join(invalid))
+events.sort(key=lambda e:(e[0],e[1]))
+taken = sum(e[2] in history for e in events)
+a,b,c = st.columns(3)
+a.metric('Scheduled today',len(events)); b.metric('Confirmed',taken); c.metric('Unconfirmed',len(events)-taken)
+if events: st.progress(taken/len(events))
+else: st.info('No medication intakes scheduled today.')
+last = None
+for t,i,key,m,dose,expiry in events:
+    if t != last:
+        st.subheader(datetime.strptime(t,'%H:%M').strftime('%I:%M %p').lstrip('0')); last=t
+    due = datetime.combine(today,datetime.strptime(t,'%H:%M').time())
+    done = key in history
+    expired = expiry is not None and expiry < today
+    with st.container(border=True):
+        left,right=st.columns([3,1])
+        left.write('**'+m['medicine']+'**')
+        left.write(f'Dose: {dose} tablet(s)'+(' · '+m['strength'] if m.get('strength') else ''))
+        left.caption(f'Estimated remaining: {stocks[i]} tablet(s)')
+        if m.get('loaded') and m.get('compartment') and expiry and not expired:
+            left.write(f'Compartment {m["compartment"]} — loading previously confirmed')
+        else: left.caption('Reminder only — no verified compartment')
+        if m.get('timing_instructions'): left.caption(m['timing_instructions'])
+        if not expiry: left.caption('Expiry not recorded — check packaging.')
+        if done: right.success('Taken'); right.caption(history[key].get('confirmed_at',''))
+        elif expired: right.error('Expired — review')
+        elif now < due: right.info('Upcoming')
+        else:
+            right.warning('Due / unconfirmed')
+            if stocks[i]<dose: left.error('Insufficient recorded stock. Check with caregiver.')
+            elif right.button('Mark as taken',key='take_'+key):
+                try:
+                    latest=read(STORE,{})
+                    if latest.get('schedule_id')!=sid: raise ValueError('Schedule changed')
+                    fresh=read(HISTORY,{})
+                    prefix=f'{sid}:{i}:'
+                    remaining=int(m['quantity'])-sum(int(v['dose']) for k,v in fresh.items() if k.startswith(prefix))
+                    if key not in fresh and remaining>=dose:
+                        fresh[key]={'medicine':m['medicine'],'dose':dose,'confirmed_at':datetime.now().isoformat(timespec='seconds'),'scheduled_date':today.isoformat(),'scheduled_time':t}
+                        save(fresh)
                     st.rerun()
-                if c4.button(t("not_yet"), key="n" + key):
-                    state.add_alert("Family alert", family,
-                                    f"{p['name']} said she has not taken {m['brand']} ({slot_name}).")
-                    st.toast(t("fam_informed", family=family))
-
-# ---------- 2. Photo check before taking ----------
-with tab_photo:
-    st.write(t("photo_intro"))
-    options = [(m["brand"], s) for s, items in meds.schedule(med_list).items() for m in items]
-    exp_brand, exp_slot = st.selectbox(t("which_due"), options,
-                                       format_func=lambda o: f"{o[0]}  ·  {slot(o[1])}")
-    expected = next(m for m in med_list if m["brand"] == exp_brand)
-
-    if st.toggle(t("use_camera"), value=False):
-        photo = st.camera_input(t("show_strip"))
-    else:
-        photo = st.file_uploader(t("upload_strip"), type=["jpg", "jpeg", "png", "webp"], key="strip_up")
-
-    seen = None
-    if photo is not None and ai.available():
-        with st.spinner(t("reading")):
-            try:
-                seen = ai.read_strip(photo)
-            except Exception:
-                st.error(t("ai_err"))
-    if seen is None:
-        st.caption(t("demo_choose"))
-        loose = t("loose")
-        demo_pick = st.selectbox(t("strip_is"), [m["brand"] for m in med_list] + [loose])
-        expired = st.checkbox(t("expired_cb"))
-        if demo_pick == loose:
-            seen = {"readable": False}
-        else:
-            k = next(m for m in med_list if m["brand"] == demo_pick)
-            seen = {"readable": True, "brand": k["brand"], "salt": k["salt"],
-                    "expiry": "01/2024" if expired else "12/2027"}
-
-    if st.button(t("check_btn"), type="primary"):
-        slot_key = f"{expected['brand']}|{exp_slot}"
-        seen_salt = (seen.get("salt") or (data.find_medicine(seen.get("brand")) or {}).get("salt") or "").lower()
-        seen_brand = (seen.get("brand") or "").lower()
-
-        expiry_passed = False
-        if seen.get("expiry"):
-            try:
-                mm, yyyy = seen["expiry"].split("/")
-                expiry_passed = (int(yyyy), int(mm)) < (date.today().year, date.today().month)
-            except ValueError:
-                pass
-
-        if not seen.get("readable"):
-            msg, kind = t("r_unread"), "warning"
-        elif expiry_passed:
-            msg, kind = t("r_expired", d=seen["expiry"]), "error"
-            state.add_alert("Family alert", family, f"Expired {seen.get('brand')} strip found. Please replace it.")
-        elif st.session_state.taken_today.get(slot_key):
-            msg, kind = t("r_already", med=expected["brand"]), "error"
-        elif seen_brand == expected["brand"].lower():
-            msg, kind = t("r_ok", med=expected["brand"]), "success"
-            st.session_state.taken_today[slot_key] = True
-        elif seen_salt == expected["salt"].lower():
-            msg, kind = t("r_same_salt", seen=seen.get("brand"), med=expected["brand"]), "warning"
-        else:
-            msg, kind = t("r_wrong", seen=seen.get("brand"), med=expected["brand"]), "error"
-            state.add_alert("Family alert", family,
-                            f"{p['name']} almost took {seen.get('brand')} instead of {expected['brand']}.")
-        getattr(st, kind)(msg)
-        voice.play(msg)   # always read the result aloud, even if she checks the same thing twice
-
-# ---------- 3. Missed doses ----------
-with tab_missed:
-    log = p["dose_log"]
-    st.dataframe(pd.DataFrame(log).rename(columns={"when": t("col_when"), "brand": t("col_brand"),
-                                                    "taken": t("col_taken")}),
-                 hide_index=True, width="stretch")
-    streak = 0
-    for entry in reversed(log):
-        if entry["taken"]:
-            break
-        streak += 1
-    if streak >= 2:
-        st.error(t("missed_streak", n=streak, med=log[-1]["brand"]))
-        state.add_alert("Family alert", family,
-                        f"{p['name']} has missed {streak} doses of {log[-1]['brand']} in a row. Please call her.",
-                        key="missed-streak")
-        if notify.auto_ready() and "missed-sms" not in st.session_state.sent_keys:
-            st.session_state.sent_keys.add("missed-sms")
-            notify.send_sos(f"MedX: {p['name']} has missed {streak} doses of {log[-1]['brand']} in a row. "
-                            f"Please call her.", "", call=False)
-        st.success(t("missed_sent", family=family))
-    else:
-        st.success(t("no_gaps"))
-
-# ---------- 4. Duplicate medicines ----------
-with tab_dup:
-    st.write(t("dup_intro"))
-    st.dataframe(pd.DataFrame(med_list)[["brand", "salt", "strength", "pattern", "doctor"]].rename(columns={
-        "brand": t("col_brand"), "salt": t("col_salt"), "strength": t("col_strength"),
-        "pattern": t("col_pattern"), "doctor": t("col_doctor")}),
-        hide_index=True, width="stretch")
-    dups = meds.duplicates(med_list)
-    if not dups:
-        st.success(t("no_dup"))
-    for salt, items in dups.items():
-        who = "; ".join(t("from_doc", brand=i["brand"], doctor=i["doctor"]) for i in items)
-        msg = t("dup_warn", salt=salt.title(), who=who)
-        st.error(msg)
-        voice.listen_button(msg, f"dup-{salt}")
-        state.add_alert("Pharmacist review", "Local pharmacist",
-                        f"Possible duplicate {salt.title()} for {p['name']}. Please confirm with doctor.",
-                        key=f"dup-{salt}")
-        st.info(t("dup_sent"))
-
-# ---------- 5. Running out ----------
-with tab_stock:
-    st.dataframe(pd.DataFrame([{t("col_brand"): m["brand"], t("col_left"): m["tablets_left"],
-                                t("col_perday"): meds.per_day(m["pattern"]),
-                                t("col_daysleft"): meds.days_left(m)} for m in med_list]),
-                 hide_index=True, width="stretch")
-    for m in med_list:
-        left = meds.days_left(m)
-        if left is not None and left <= 5:
-            msg = t("runs_out", med=m["brand"], n=left)
-            st.warning(msg)
-            voice.listen_button(msg, f"out-{m['brand']}")
-            shop = meds.pharmacy_with([m["salt"]], v["lat"], v["lon"])
-            if shop:
-                st.write(t("nearest_shop", name=shop["name"], km=shop["km"]))
-                if st.button(t("reserve_med", med=m["brand"]), key="res" + m["brand"]):
-                    state.add_alert("Pharmacy reservation", shop["name"],
-                                    f"Reserve {m['brand']} ({m['salt']}) for {p['name']}.")
-                    state.add_alert("Family alert", family,
-                                    f"{m['brand']} reserved at {shop['name']}. Please pick it up.")
-                    st.success(t("reserved_fam"))
-
-# ---------- 6. Reminders on the phone + doctor visit summary ----------
-with tab_plan:
-    st.markdown(f"#### ⏰ {t('rem_title')}")
-    st.write(t("rem_intro", name=first_name))
-    if not notify.ntfy_ready():
-        st.caption("ℹ️ " + t("rem_off"))
-    else:
-        r1, r2 = st.columns(2)
-        if r1.button(t("rem_schedule"), type="primary", width="stretch"):
-            try:
-                done = reminders.schedule_day(
-                    med_list, first_name,
-                    lambda slot, names: t("rem_body", name=first_name, slot=slot_label(slot), meds=names))
-                times = ", ".join(w.strftime("%a %I:%M %p") for _, w in done)
-                st.success(t("rem_done", n=len(done), times=times))
-                state.add_alert("Reminders scheduled", p["name"], times)
-            except Exception as e:
-                st.error(t("rem_fail", err=str(e)[:100]))
-        if r2.button(t("rem_test"), width="stretch"):
-            try:
-                due = [m["brand"] for m in med_list][:2]
-                reminders.test_reminder(first_name, t("rem_body", name=first_name, slot=slot_label("Morning (8 AM)"),
-                                                     meds=", ".join(due)))
-                st.success(t("rem_test_done"))
-            except Exception as e:
-                st.error(t("rem_fail", err=str(e)[:100]))
-
-    st.divider()
-    st.markdown(f"#### 📋 {t('doc_title')}")
-    st.write(t("doc_intro"))
-    short, page = report.build(p, st.session_state.taken_today, st.session_state.get("chat", []),
-                               st.session_state.get("alerts", []))
-    d1, d2 = st.columns(2)
-    d1.download_button(t("doc_download"), page, file_name=f"medx_summary_{first_name}.html",
-                       mime="text/html", type="primary", width="stretch")
-    people = notify.contacts()
-    wa = notify.links(people[0]["phone"], short)["whatsapp"] if people else \
-        "https://wa.me/?text=" + urllib.parse.quote(short)
-    d2.link_button(t("doc_send"), wa, width="stretch")
-    with st.expander(t("doc_preview")):
-        components.html(page, height=640, scrolling=True)
+                except (OSError,ValueError,TypeError,KeyError): st.error('Confirmation could not be saved. Refresh and check the schedule.')
+            left.caption('If a dose is late, follow the prescribed missed-dose instructions; do not double doses.')
+if st.button('Refresh schedule'): st.rerun()
+st.caption('Local prototype: status updates when the page refreshes. No background alarms, SMS or ESP32 connection yet. Stock is estimated from confirmations, not measured. A replacement schedule starts a new stock baseline. Single-user testing only.')
