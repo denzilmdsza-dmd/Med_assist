@@ -19,7 +19,8 @@ st.markdown("""<style>
 </style>""", unsafe_allow_html=True)
 st.markdown("""<style>
 :root {--r:16px;--line:#dce7e9;--txt:#17364a;--mut:#526b79;--sj-a1:#087e83;}
-.stApp,[data-testid="stAppViewContainer"],[data-testid="stHeader"] {background:#f1f7f8!important;color:#17364a!important;}
+.stApp,[data-testid="stAppViewContainer"] {background:linear-gradient(135deg,#d9eee8 0%,#e6f3ef 48%,#dce9f6 100%)!important;color:#17364a!important;}
+[data-testid="stHeader"] {background:transparent!important;}
 .stApp h1,.stApp h2,.stApp h3,.stApp h4,.mx-title {color:#17364a!important;letter-spacing:-.025em;font-weight:750;}
 .stApp h1 {font-size:2.5rem;}
 [data-testid="stMainBlockContainer"] {max-width:1080px;padding-top:2.4rem;}
