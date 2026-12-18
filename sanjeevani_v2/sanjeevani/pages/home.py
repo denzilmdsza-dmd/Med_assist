@@ -8,10 +8,11 @@ from core.reminders import IST
 
 now = datetime.now(IST)
 p = profile.get()
-st.caption("MEDASSIST • SMART ELDERLY CARE")
-st.title("Welcome, " + (p.get("name", "").split()[0] if p.get("name", "").strip() else "friend"))
-st.write("Your daily care, made simpler.")
-st.caption(now.strftime("%A, %d %B %Y"))
+with st.container(key="care_hero"):
+    st.caption("MEDASSIST  /  YOUR PERSONAL CARE SPACE")
+    st.title("Welcome, " + (p.get("name", "").split()[0] if p.get("name", "").strip() else "friend"))
+    st.write("Your health. Your routine. Your peace of mind.")
+    st.caption(now.strftime("%A, %d %B %Y"))
 left, right = st.columns([2,1])
 with left:
     with st.container(border=True):
@@ -59,17 +60,4 @@ for pair in [
                 st.subheader(icon+" "+title)
                 st.caption(desc)
                 st.page_link(path, label="Open "+title)
-st.subheader("More tools")
-for pair in [
-    [("💬", "Daily Companion", "A supportive daily check-in", "pages/6_Companion.py"),
-     ("🌊", "Disaster Mode", "Community emergency coordination demo", "pages/5_Disaster_Mode.py")],
-    [("📋", "Care Dashboard", "A summary of care activity", "pages/4_Dashboard.py"),
-     ("ℹ️", "About MedAssist", "Project information and safety notes", "pages/8_About.py")]
-]:
-    for col, (icon,title,desc,path) in zip(st.columns(2), pair):
-        with col:
-            with st.container(border=True):
-                st.subheader(icon+" "+title)
-                st.caption(desc)
-                st.page_link(path, label="Open "+title)
-st.caption("MedAssist prototype • Use dummy patient and medication data for demonstrations.")
+st.caption("MedAssist • Smart elderly care prototype")
