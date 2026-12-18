@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from core.reminders import IST
 from pathlib import Path
 import json
 import os
@@ -19,6 +20,7 @@ def save(payload):
         temp = f.name
     os.replace(temp, HISTORY)
 
+st.caption('DAILY CARE / YOUR REMINDERS')
 st.title('Medication Schedule')
 st.caption('Prototype — use dummy medicines only. Confirm only after taking the scheduled dose.')
 try:
@@ -32,7 +34,7 @@ except (OSError, ValueError, TypeError):
 if not sid or not medicines:
     st.info('No active medication schedule. Verify and activate medicines in Doctor Summary first.')
     st.page_link('pages/2_After_Discharge.py', label='Open Doctor Summary'); st.stop()
-now = datetime.now(); today = now.date()
+now = datetime.now(IST); today = now.date()
 st.write(today.strftime('%A, %d %B %Y'))
 events = []; stocks = {}; invalid = []
 for i, m in enumerate(medicines):
@@ -61,7 +63,7 @@ last = None
 for t,i,key,m,dose,expiry in events:
     if t != last:
         st.subheader(datetime.strptime(t,'%H:%M').strftime('%I:%M %p').lstrip('0')); last=t
-    due = datetime.combine(today,datetime.strptime(t,'%H:%M').time())
+    due = datetime.combine(today,datetime.strptime(t,'%H:%M').time(),tzinfo=IST)
     done = key in history
     expired = expiry is not None and expiry < today
     with st.container(border=True):
@@ -78,7 +80,7 @@ for t,i,key,m,dose,expiry in events:
         elif expired: right.error('Expired — review')
         elif now < due: right.info('Upcoming')
         else:
-            right.warning('Due / unconfirmed')
+            right.warning('Missed / unconfirmed' if now >= due + timedelta(minutes=15) else 'Due now')
             if stocks[i]<dose: left.error('Insufficient recorded stock. Check with caregiver.')
             elif right.button('Mark as taken',key='take_'+key):
                 try:
@@ -88,10 +90,10 @@ for t,i,key,m,dose,expiry in events:
                     prefix=f'{sid}:{i}:'
                     remaining=int(m['quantity'])-sum(int(v['dose']) for k,v in fresh.items() if k.startswith(prefix))
                     if key not in fresh and remaining>=dose:
-                        fresh[key]={'medicine':m['medicine'],'dose':dose,'confirmed_at':datetime.now().isoformat(timespec='seconds'),'scheduled_date':today.isoformat(),'scheduled_time':t}
+                        fresh[key]={'medicine':m['medicine'],'dose':dose,'confirmed_at':datetime.now(IST).isoformat(timespec='seconds'),'scheduled_date':today.isoformat(),'scheduled_time':t}
                         save(fresh)
                     st.rerun()
                 except (OSError,ValueError,TypeError,KeyError): st.error('Confirmation could not be saved. Refresh and check the schedule.')
             left.caption('If a dose is late, follow the prescribed missed-dose instructions; do not double doses.')
-if st.button('Refresh schedule'): st.rerun()
+if st.button('Refresh reminders', type='primary'): st.rerun()
 st.caption('Local prototype: status updates when the page refreshes. No background alarms, SMS or ESP32 connection yet. Stock is estimated from confirmations, not measured. A replacement schedule starts a new stock baseline. Single-user testing only.')
