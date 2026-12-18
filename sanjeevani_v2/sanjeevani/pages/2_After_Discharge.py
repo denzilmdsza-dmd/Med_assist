@@ -23,9 +23,14 @@ def save(payload, target=STORE):
         temp=f.name
     os.replace(temp,target)
 
+st.caption('YOUR CARE PLAN / PRESCRIPTION')
 st.title('Doctor Summary')
+a,b,c=st.columns(3)
+a.info('1  Upload or enter')
+b.info('2  Review details')
+c.info('3  Activate reminders')
 st.caption('Prototype: use dummy prescriptions and tablets. Only fixed daily whole-tablet schedules are supported.')
-mode=st.radio('Choose an option',['AI prescription scanner','Manual medication entry'])
+mode=st.radio('Choose an option',['AI prescription scanner','Manual medication entry'], horizontal=True)
 rows=[blank()]
 source='manual'
 draft_file=STORE.with_name('medassist_draft.json')
@@ -90,7 +95,7 @@ if mode=='AI prescription scanner' and source=='manual':
         st.info('No current medication extracted. Use manual entry if a verified prescription is available.'); st.stop()
     st.warning('AI output may be wrong. Check the original prescription; ask a healthcare professional about unclear instructions.')
 
-st.subheader('Review medicines')
+st.subheader('02  •  Review medicines')
 st.caption('Suggested times are editable, not prescribed clock times. Verify intervals and food instructions. Enter stock and expiry from packaging. Missing information can be saved as a draft, but must be checked before activation.')
 # Keep drafts separate for each scan or manual session.
 draft_key='ma_cards_'+source
@@ -203,7 +208,7 @@ if st.button('Save draft list',key=review_key+'save'):
 if not schedule:
     st.info('No medicines ready yet. Enter dose, quantity, timings and course dates. You can still save the draft.')
     st.stop()
-st.subheader('Activate reminders individually')
+st.subheader('03  •  Activate verified reminders')
 st.caption('Verify the exact medicine, strength if applicable, dose, timing, food instructions and course dates against the prescription. Suggested times and default start date must be checked. Only selected medicines will be saved to the active schedule.')
 fingerprint=hashlib.sha256(json.dumps(records,sort_keys=True).encode()).hexdigest()
 selected=[]
@@ -213,7 +218,7 @@ for i,m in ready.items():
     if st.checkbox('I verified this medicine and its instructions; activate reminders',key=f'ma_confirm_{fingerprint}_{i}'):
         selected.append(m.copy())
 if not selected: st.stop()
-st.subheader('Smart Dispenser — optional loading')
+st.subheader('Optional dispenser demonstration')
 slot=0
 for m in selected:
     if not m['strength'] or not m['expiry_date'] or m['quantity']<m['dose_tablets'] or slot>=8:
@@ -221,7 +226,7 @@ for m in selected:
         continue
     slot+=1
     st.write(f"Compartment {slot}: {m['medicine']} ({m['strength']}) — {m['quantity']} tablets")
-    if st.checkbox('Correct medicine, strength, stock and expiry checked; compartment loaded',key=f'ma_load_{fingerprint}_{m["medicine"]}_{slot}'):
+    if st.checkbox('Demo only: correct dummy medicine, strength, stock and expiry checked; simulated compartment loaded',key=f'ma_load_{fingerprint}_{m["medicine"]}_{slot}'):
         m['compartment']=slot
         m['loaded']=True
 replace=st.checkbox('Replace previous saved schedule with the selected medicines',key='ma_replace_'+fingerprint) if STORE.exists() else True
