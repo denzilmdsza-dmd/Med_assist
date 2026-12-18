@@ -8,11 +8,10 @@ from core.reminders import IST
 
 now = datetime.now(IST)
 p = profile.get()
-with st.container(key="care_hero"):
-    st.caption("MEDASSIST  /  YOUR PERSONAL CARE SPACE")
-    st.title("Welcome, " + (p.get("name", "").split()[0] if p.get("name", "").strip() else "friend"))
-    st.write("Your health. Your routine. Your peace of mind.")
-    st.caption(now.strftime("%A, %d %B %Y"))
+st.caption("MEDASSIST • SMART ELDERLY CARE")
+st.title("Welcome, " + (p.get("name", "").split()[0] if p.get("name", "").strip() else "friend"))
+st.write("Your daily care, made simpler.")
+st.caption(now.strftime("%A, %d %B %Y"))
 left, right = st.columns([2,1])
 with left:
     with st.container(border=True):
@@ -60,4 +59,4 @@ for pair in [
                 st.subheader(icon+" "+title)
                 st.caption(desc)
                 st.page_link(path, label="Open "+title)
-st.caption("MedAssist • Smart elderly care prototype")
+st.caption("MedAssist prototype • Use dummy patient and medication data for demonstrations.")
