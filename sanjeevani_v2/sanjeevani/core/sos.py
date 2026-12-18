@@ -27,9 +27,9 @@ def trigger():
     """Send the SOS right now to everyone."""
     loc = location.current()
     maps = notify.maps_link(loc["lat"], loc["lon"])
-    who = profile.get().get("name") or "A MedX user"
-    msg = f"MEDX SOS: {who} pressed the SOS button and needs help NOW. Location: {maps} Please call immediately."
-    spoken = (f"Emergency alert from MedX. {who} pressed the S O S button and needs help now. "
+    who = profile.get().get("name") or "A MedAssist user"
+    msg = f"MEDASSIST SOS: {who} pressed the SOS button and needs help NOW. Location: {maps} Please call immediately."
+    spoken = (f"Emergency alert from MedAssist. {who} pressed the S O S button and needs help now. "
               f"Please call them immediately.")
     results = notify.send_sos(msg, spoken, call=True, click_url=maps) if notify.auto_ready() else []
     state.add_alert("SOS button", "All emergency contacts", msg)
@@ -49,7 +49,9 @@ def render_panel():
         elif not people:
             ui.card("danger", "🆘 SOS", t("sos_none"))
         else:
-            ui.card("danger", t("sos_sent_title", n=panel["n"]), t("sos_hint"))
+            ui.card("danger", "SOS activated", "Check individual delivery results below.")
+            if not panel["results"]:
+                st.warning("No automatic delivery confirmed. Call a contact or emergency services directly.")
             for name, kind, good, err in panel["results"]:
                 if good:
                     st.success(t({"sms": "sos_sms_ok", "call": "sos_call_ok", "alarm": "sos_alarm_ok"}[kind], name=name))
@@ -71,9 +73,9 @@ def render_panel():
 
         a, b = st.columns(2)
         if not panel["safe"] and people and a.button(t("sos_safe"), width="stretch", key=f"sos_safe_{panel['id']}"):
-            who = profile.get().get("name") or "The MedX user"
+            who = profile.get().get("name") or "The MedAssist user"
             if notify.auto_ready():
-                notify.send_sos(f"MEDX: {who} is safe now. The SOS was a false alarm. Sorry for the worry.", "",
+                notify.send_sos(f"MEDASSIST: {who} is safe now. The SOS was a false alarm. Sorry for the worry.", "",
                                 call=False, limit=False)
             state.add_alert("SOS cancelled", "All emergency contacts", f"{who} is safe")
             panel["safe"] = True
