@@ -59,4 +59,17 @@ for pair in [
                 st.subheader(icon+" "+title)
                 st.caption(desc)
                 st.page_link(path, label="Open "+title)
+st.subheader("More tools")
+for pair in [
+    [("💬", "Daily Companion", "A supportive daily check-in", "pages/6_Companion.py"),
+     ("🌊", "Disaster Mode", "Community emergency coordination demo", "pages/5_Disaster_Mode.py")],
+    [("📋", "Care Dashboard", "A summary of care activity", "pages/4_Dashboard.py"),
+     ("ℹ️", "About MedAssist", "Project information and safety notes", "pages/8_About.py")]
+]:
+    for col, (icon,title,desc,path) in zip(st.columns(2), pair):
+        with col:
+            with st.container(border=True):
+                st.subheader(icon+" "+title)
+                st.caption(desc)
+                st.page_link(path, label="Open "+title)
 st.caption("MedAssist prototype • Use dummy patient and medication data for demonstrations.")
